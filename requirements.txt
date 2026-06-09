@@ -1,0 +1,10 @@
+# ThermoSense — Python Requirements
+# Install with: pip install -r requirements.txt
+
+flask>=3.0.0
+flask-cors>=4.0.0
+
+# Uncomment when connecting to cloud:
+# firebase-admin>=6.4.0       # Firebase / Firestore
+# boto3>=1.34.0               # AWS (DynamoDB, IoT, TimeStream)
+# paho-mqtt>=1.6.1            # MQTT (for IoT sensor broker)

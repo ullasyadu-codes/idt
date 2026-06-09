@@ -1,0 +1,2070 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThermoSense — Real-Time Temperature Monitoring</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;0,9..40,500;1,9..40,300&display=swap" rel="stylesheet" />
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <!-- Chart.js Gauge via chartjs-gauge (no extra lib needed; we build it as doughnut) -->
+
+  <style>
+    /* ============================================================
+       CSS CUSTOM PROPERTIES
+    ============================================================ */
+    :root {
+      --clr-bg:        #F4F6F9;
+      --clr-surface:   #FFFFFF;
+      --clr-surface-2: #EFF2F7;
+      --clr-border:    #DDE3EE;
+
+      --clr-sidebar-bg:   #0D1117;
+      --clr-sidebar-text: #8B95A8;
+      --clr-sidebar-active: #FFFFFF;
+
+      --clr-blue:    #2563EB;
+      --clr-blue-lt: #DBEAFE;
+      --clr-orange:  #F97316;
+      --clr-orange-lt: #FFEDD5;
+      --clr-green:   #10B981;
+      --clr-green-lt: #D1FAE5;
+      --clr-red:     #EF4444;
+      --clr-red-lt:  #FEE2E2;
+      --clr-purple:  #8B5CF6;
+      --clr-purple-lt: #EDE9FE;
+      --clr-yellow:  #F59E0B;
+      --clr-yellow-lt: #FEF3C7;
+
+      --clr-text-primary:   #0D1117;
+      --clr-text-secondary: #5A6275;
+      --clr-text-muted:     #9AA3B2;
+
+      --radius-sm:  6px;
+      --radius-md:  12px;
+      --radius-lg:  20px;
+
+      --shadow-sm:  0 1px 3px rgba(0,0,0,.07), 0 1px 2px rgba(0,0,0,.04);
+      --shadow-md:  0 4px 16px rgba(0,0,0,.08);
+      --shadow-lg:  0 12px 40px rgba(0,0,0,.12);
+
+      --sidebar-w:  240px;
+      --topbar-h:   64px;
+
+      --font-display: 'Syne', sans-serif;
+      --font-body:    'DM Sans', sans-serif;
+
+      --transition: 0.22s ease;
+    }
+
+    /* ============================================================
+       RESET & BASE
+    ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    body {
+      font-family: var(--font-body);
+      background: var(--clr-bg);
+      color: var(--clr-text-primary);
+      min-height: 100vh;
+      display: flex;
+      overflow-x: hidden;
+    }
+
+    /* ============================================================
+       SIDEBAR
+    ============================================================ */
+    .sidebar {
+      width: var(--sidebar-w);
+      min-height: 100vh;
+      background: var(--clr-sidebar-bg);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0; left: 0; bottom: 0;
+      z-index: 100;
+      transition: transform var(--transition);
+    }
+    .sidebar-logo {
+      padding: 24px 20px 20px;
+      border-bottom: 1px solid rgba(255,255,255,.06);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: var(--clr-blue);
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .logo-icon svg { width: 20px; height: 20px; fill: #fff; }
+    .logo-text {
+      font-family: var(--font-display);
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: #fff;
+      letter-spacing: -.02em;
+    }
+    .logo-text span { color: var(--clr-blue); }
+
+    .sidebar-nav {
+      flex: 1;
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .nav-section-label {
+      font-size: .65rem;
+      font-weight: 600;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,.2);
+      padding: 12px 8px 6px;
+    }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      color: var(--clr-sidebar-text);
+      font-size: .875rem;
+      font-weight: 500;
+      transition: background var(--transition), color var(--transition);
+      user-select: none;
+    }
+    .nav-item:hover {
+      background: rgba(255,255,255,.06);
+      color: #fff;
+    }
+    .nav-item.active {
+      background: var(--clr-blue);
+      color: #fff;
+    }
+    .nav-item svg { width: 18px; height: 18px; flex-shrink: 0; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+    .sidebar-footer {
+      padding: 16px 20px;
+      border-top: 1px solid rgba(255,255,255,.06);
+    }
+    .device-pill {
+      display: flex; align-items: center; gap: 8px;
+      background: rgba(255,255,255,.06);
+      border-radius: 30px;
+      padding: 8px 12px;
+    }
+    .pulse-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--clr-green);
+      animation: pulse 1.8s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(16,185,129,.4); }
+      50% { box-shadow: 0 0 0 6px rgba(16,185,129,0); }
+    }
+    .device-pill span {
+      font-size: .75rem;
+      color: rgba(255,255,255,.55);
+      font-weight: 400;
+    }
+
+    /* ============================================================
+       MAIN WRAPPER
+    ============================================================ */
+    .main-wrapper {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* ============================================================
+       TOP BAR
+    ============================================================ */
+    .topbar {
+      height: var(--topbar-h);
+      background: var(--clr-surface);
+      border-bottom: 1px solid var(--clr-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+    .topbar-left {
+      display: flex; align-items: center; gap: 16px;
+    }
+    .hamburger {
+      display: none;
+      background: none; border: none; cursor: pointer;
+      padding: 6px;
+    }
+    .hamburger span {
+      display: block; width: 22px; height: 2px;
+      background: var(--clr-text-primary);
+      border-radius: 2px;
+      margin: 4px 0;
+      transition: var(--transition);
+    }
+    .page-title {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--clr-text-primary);
+    }
+    .page-subtitle {
+      font-size: .75rem;
+      color: var(--clr-text-muted);
+      margin-top: 1px;
+    }
+
+    .topbar-right {
+      display: flex; align-items: center; gap: 12px;
+    }
+    .bt-status-badge {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: .78rem;
+      font-weight: 600;
+      background: var(--clr-green-lt);
+      color: var(--clr-green);
+      border: 1px solid rgba(16,185,129,.2);
+      transition: var(--transition);
+    }
+    .bt-status-badge.inactive {
+      background: var(--clr-surface-2);
+      color: var(--clr-text-muted);
+      border-color: var(--clr-border);
+    }
+    .bt-status-badge svg { width: 14px; height: 14px; fill: currentColor; }
+    #btToggleBtn {
+      background: none;
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-sm);
+      padding: 6px 14px;
+      font-size: .78rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--clr-text-secondary);
+      font-family: var(--font-body);
+      transition: var(--transition);
+    }
+    #btToggleBtn:hover { background: var(--clr-surface-2); }
+
+    .avatar {
+      width: 34px; height: 34px;
+      border-radius: 50%;
+      background: var(--clr-blue);
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-display);
+      font-size: .8rem;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    /* ============================================================
+       PAGE CONTENT AREA
+    ============================================================ */
+    .page { display: none; padding: 28px; animation: fadeIn .3s ease; }
+    .page.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+
+    /* ============================================================
+       HOME PAGE
+    ============================================================ */
+    .home-hero {
+      position: relative;
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      min-height: 320px;
+      display: flex;
+      align-items: flex-end;
+      padding: 36px;
+      margin-bottom: 28px;
+    }
+    .home-hero-bg {
+      position: absolute; inset: 0;
+      background-image: url('path/to/uploaded-bg.jpg');
+      background-size: cover;
+      background-position: center;
+      /* Fallback gradient when image not found */
+      background-color: #0D1117;
+    }
+    .home-hero-overlay {
+      position: absolute; inset: 0;
+      background: linear-gradient(
+        135deg,
+        rgba(13,17,23,.85) 0%,
+        rgba(37,99,235,.45) 60%,
+        rgba(16,185,129,.25) 100%
+      );
+      backdrop-filter: blur(2px);
+    }
+    .home-hero-content {
+      position: relative; z-index: 2;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      width: 100%;
+      flex-wrap: wrap;
+      gap: 24px;
+    }
+    .home-hero-text h1 {
+      font-family: var(--font-display);
+      font-size: 2.4rem;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1.1;
+      letter-spacing: -.03em;
+    }
+    .home-hero-text h1 span { color: #60A5FA; }
+    .home-hero-text p {
+      color: rgba(255,255,255,.6);
+      font-size: .9rem;
+      margin-top: 10px;
+      max-width: 380px;
+      line-height: 1.6;
+    }
+
+    .live-temp-widget {
+      background: rgba(255,255,255,.1);
+      border: 1px solid rgba(255,255,255,.15);
+      backdrop-filter: blur(16px);
+      border-radius: var(--radius-lg);
+      padding: 24px 32px;
+      text-align: center;
+      min-width: 200px;
+    }
+    .live-temp-label {
+      font-size: .72rem;
+      font-weight: 600;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: rgba(255,255,255,.5);
+      margin-bottom: 6px;
+    }
+    .live-temp-value {
+      font-family: var(--font-display);
+      font-size: 3.5rem;
+      font-weight: 800;
+      color: #fff;
+      line-height: 1;
+      letter-spacing: -.04em;
+    }
+    .live-temp-value sup { font-size: 1.4rem; vertical-align: super; }
+    .live-temp-status {
+      margin-top: 8px;
+      font-size: .78rem;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 20px;
+      display: inline-block;
+    }
+    .live-temp-status.normal  { background: rgba(16,185,129,.25); color: #6EE7B7; }
+    .live-temp-status.hot     { background: rgba(239,68,68,.25);  color: #FCA5A5; }
+    .live-temp-status.chill   { background: rgba(37,99,235,.25);  color: #93C5FD; }
+
+    /* Quick Stats Row */
+    .home-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+      margin-bottom: 28px;
+    }
+    .stat-card {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      transition: transform var(--transition), box-shadow var(--transition);
+    }
+    .stat-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-md);
+    }
+    .stat-card-top {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .stat-icon {
+      width: 40px; height: 40px;
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .stat-icon svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .stat-badge {
+      font-size: .7rem; font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 20px;
+      letter-spacing: .02em;
+    }
+    .stat-value {
+      font-family: var(--font-display);
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: var(--clr-text-primary);
+      letter-spacing: -.03em;
+    }
+    .stat-value sup { font-size: .85rem; }
+    .stat-label {
+      font-size: .78rem;
+      color: var(--clr-text-muted);
+      margin-top: 2px;
+      font-weight: 400;
+    }
+
+    /* Home recent alerts preview */
+    .home-two-col {
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 20px;
+    }
+
+    /* ============================================================
+       SECTION HEADINGS
+    ============================================================ */
+    .section-header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .section-title {
+      font-family: var(--font-display);
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--clr-text-primary);
+      letter-spacing: -.02em;
+    }
+    .section-subtitle {
+      font-size: .75rem;
+      color: var(--clr-text-muted);
+      margin-top: 2px;
+      font-weight: 400;
+    }
+    .section-action {
+      font-size: .78rem;
+      color: var(--clr-blue);
+      cursor: pointer;
+      font-weight: 600;
+      background: none; border: none;
+      font-family: var(--font-body);
+    }
+    .section-action:hover { text-decoration: underline; }
+
+    /* ============================================================
+       CARD / PANEL BASE
+    ============================================================ */
+    .card {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-md);
+      padding: 22px;
+    }
+
+    /* ============================================================
+       DASHBOARD PAGE
+    ============================================================ */
+    .dashboard-page .section-block { margin-bottom: 32px; }
+
+    /* ---- 2.1 Sensor Reading Cards ---- */
+    .sensor-cards-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .sensor-card {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-md);
+      padding: 22px;
+      position: relative;
+      overflow: hidden;
+      transition: box-shadow var(--transition);
+    }
+    .sensor-card::before {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+    }
+    .sensor-card.blue::before  { background: var(--clr-blue); }
+    .sensor-card.green::before { background: var(--clr-green); }
+    .sensor-card.orange::before { background: var(--clr-orange); }
+    .sensor-card.purple::before { background: var(--clr-purple); }
+
+    .sensor-card:hover { box-shadow: var(--shadow-md); }
+    .sensor-card-label {
+      font-size: .72rem;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: var(--clr-text-muted);
+      margin-bottom: 10px;
+    }
+    .sensor-card-value {
+      font-family: var(--font-display);
+      font-size: 2rem;
+      font-weight: 800;
+      color: var(--clr-text-primary);
+      letter-spacing: -.04em;
+      line-height: 1;
+    }
+    .sensor-card-value sup { font-size: .85rem; }
+    .sensor-card-sub {
+      font-size: .75rem;
+      color: var(--clr-text-muted);
+      margin-top: 6px;
+    }
+    .condition-badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px;
+      border-radius: 20px;
+      font-size: .72rem;
+      font-weight: 700;
+      letter-spacing: .03em;
+      margin-top: 10px;
+    }
+    .condition-badge .dot { width: 6px; height: 6px; border-radius: 50%; }
+    .condition-normal  { background: var(--clr-green-lt);  color: var(--clr-green); }
+    .condition-hot     { background: var(--clr-red-lt);    color: var(--clr-red); }
+    .condition-chill   { background: var(--clr-blue-lt);   color: var(--clr-blue); }
+    .condition-normal .dot  { background: var(--clr-green); }
+    .condition-hot .dot     { background: var(--clr-red); }
+    .condition-chill .dot   { background: var(--clr-blue); }
+
+    /* ---- 2.2 Charts Grid ---- */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .chart-card {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-md);
+      padding: 22px;
+    }
+    .chart-card.wide { grid-column: 1 / -1; }
+    .chart-card-title {
+      font-family: var(--font-display);
+      font-size: .9rem;
+      font-weight: 700;
+      color: var(--clr-text-primary);
+      margin-bottom: 4px;
+      letter-spacing: -.01em;
+    }
+    .chart-card-sub {
+      font-size: .72rem;
+      color: var(--clr-text-muted);
+      margin-bottom: 16px;
+    }
+    .chart-wrapper { position: relative; }
+    .chart-wrapper canvas { max-width: 100%; }
+
+    /* Gauge wrapper */
+    .gauge-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .gauge-center-label {
+      font-family: var(--font-display);
+      font-size: 1.8rem;
+      font-weight: 800;
+      color: var(--clr-text-primary);
+      text-align: center;
+      margin-top: -40px;
+      letter-spacing: -.04em;
+    }
+    .gauge-center-label span {
+      display: block;
+      font-size: .7rem;
+      font-weight: 500;
+      color: var(--clr-text-muted);
+      font-family: var(--font-body);
+      letter-spacing: .04em;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    /* ---- 2.3 Alert Logs ---- */
+    .alert-logs-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    .alert-log-card {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+    }
+    .alert-log-header {
+      display: flex; align-items: center; gap: 10px;
+      margin-bottom: 14px;
+    }
+    .alert-log-icon {
+      width: 36px; height: 36px;
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .alert-log-icon svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .alert-log-title {
+      font-family: var(--font-display);
+      font-size: .85rem;
+      font-weight: 700;
+      color: var(--clr-text-primary);
+    }
+    .alert-log-count {
+      margin-left: auto;
+      font-size: .7rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 20px;
+    }
+    .log-entry {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 9px 0;
+      border-top: 1px solid var(--clr-surface-2);
+    }
+    .log-entry:first-of-type { border-top: none; }
+    .log-entry-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      margin-top: 5px;
+      flex-shrink: 0;
+    }
+    .log-entry-text {
+      flex: 1;
+      font-size: .78rem;
+      color: var(--clr-text-secondary);
+      line-height: 1.45;
+    }
+    .log-entry-time {
+      font-size: .68rem;
+      color: var(--clr-text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* ---- 2.4 Device Settings ---- */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 0;
+      border-bottom: 1px solid var(--clr-surface-2);
+    }
+    .setting-row:last-child { border-bottom: none; }
+    .setting-label {
+      font-size: .85rem;
+      font-weight: 500;
+      color: var(--clr-text-primary);
+    }
+    .setting-desc {
+      font-size: .72rem;
+      color: var(--clr-text-muted);
+      margin-top: 2px;
+    }
+
+    /* Toggle Switch */
+    .toggle-switch {
+      position: relative; display: inline-block;
+      width: 42px; height: 24px;
+    }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute; cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: var(--clr-border);
+      border-radius: 24px;
+      transition: var(--transition);
+    }
+    .toggle-slider::before {
+      content: '';
+      position: absolute;
+      width: 18px; height: 18px;
+      left: 3px; bottom: 3px;
+      background: #fff;
+      border-radius: 50%;
+      transition: var(--transition);
+      box-shadow: var(--shadow-sm);
+    }
+    .toggle-switch input:checked + .toggle-slider { background: var(--clr-blue); }
+    .toggle-switch input:checked + .toggle-slider::before { transform: translateX(18px); }
+
+    /* Range Slider */
+    .range-wrapper { display: flex; align-items: center; gap: 10px; }
+    .range-wrapper input[type=range] {
+      width: 120px;
+      accent-color: var(--clr-blue);
+    }
+    .range-value {
+      font-family: var(--font-display);
+      font-size: .85rem;
+      font-weight: 700;
+      color: var(--clr-blue);
+      min-width: 44px;
+    }
+
+    /* Save Button */
+    .btn-primary {
+      background: var(--clr-blue);
+      color: #fff;
+      border: none;
+      border-radius: var(--radius-sm);
+      padding: 10px 22px;
+      font-size: .85rem;
+      font-weight: 600;
+      font-family: var(--font-body);
+      cursor: pointer;
+      transition: opacity var(--transition), transform var(--transition);
+    }
+    .btn-primary:hover { opacity: .88; transform: translateY(-1px); }
+    .btn-secondary {
+      background: var(--clr-surface-2);
+      color: var(--clr-text-secondary);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-sm);
+      padding: 10px 22px;
+      font-size: .85rem;
+      font-weight: 600;
+      font-family: var(--font-body);
+      cursor: pointer;
+      transition: var(--transition);
+    }
+    .btn-secondary:hover { background: var(--clr-border); }
+
+    /* ---- 2.5 Manual Control ---- */
+    .manual-hero {
+      background: var(--clr-sidebar-bg);
+      border-radius: var(--radius-md);
+      padding: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+    .manual-hero-left h2 {
+      font-family: var(--font-display);
+      font-size: 1.3rem;
+      font-weight: 800;
+      color: #fff;
+      letter-spacing: -.02em;
+    }
+    .manual-hero-left p {
+      font-size: .8rem;
+      color: rgba(255,255,255,.45);
+      margin-top: 6px;
+    }
+    .bt-active-badge {
+      display: flex; align-items: center; gap: 8px;
+      padding: 10px 20px;
+      border-radius: 30px;
+      font-size: .8rem;
+      font-weight: 700;
+      background: rgba(16,185,129,.15);
+      color: #6EE7B7;
+      border: 1px solid rgba(16,185,129,.25);
+    }
+    .bt-active-badge.inactive {
+      background: rgba(255,255,255,.05);
+      color: rgba(255,255,255,.3);
+      border-color: rgba(255,255,255,.1);
+    }
+    .bt-active-badge .pulse-dot { background: var(--clr-green); }
+    .bt-active-badge.inactive .pulse-dot { background: rgba(255,255,255,.25); animation: none; }
+
+    .manual-controls-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .manual-ctrl-card {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      text-align: center;
+    }
+    .manual-ctrl-card .ctrl-icon {
+      width: 52px; height: 52px;
+      border-radius: 50%;
+      margin: 0 auto 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .manual-ctrl-card .ctrl-icon svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .manual-ctrl-card .ctrl-title {
+      font-family: var(--font-display);
+      font-size: .85rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .manual-ctrl-card .ctrl-value {
+      font-size: .78rem;
+      color: var(--clr-text-muted);
+    }
+
+    /* Activity Feed */
+    .activity-feed {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-md);
+      padding: 22px;
+    }
+    .activity-entry {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--clr-surface-2);
+    }
+    .activity-entry:last-child { border-bottom: none; }
+    .activity-icon {
+      width: 32px; height: 32px;
+      border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .activity-icon svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .activity-body { flex: 1; }
+    .activity-msg {
+      font-size: .82rem;
+      color: var(--clr-text-primary);
+      font-weight: 500;
+      line-height: 1.4;
+    }
+    .activity-time {
+      font-size: .7rem;
+      color: var(--clr-text-muted);
+      margin-top: 2px;
+    }
+    .activity-status {
+      font-size: .7rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+    .status-ok      { background: var(--clr-green-lt); color: var(--clr-green); }
+    .status-pending { background: var(--clr-yellow-lt); color: var(--clr-yellow); }
+    .status-err     { background: var(--clr-red-lt); color: var(--clr-red); }
+
+    /* ============================================================
+       SIDEBAR MINI CHART (Activity Sparkline area on Home)
+    ============================================================ */
+    .mini-chart-wrap { height: 60px; margin-top: 8px; }
+
+    /* ============================================================
+       SCROLLBAR
+    ============================================================ */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--clr-border); border-radius: 4px; }
+
+    /* ============================================================
+       ALERTS PAGE (standalone)
+    ============================================================ */
+    .alerts-summary-bar {
+      display: grid;
+      grid-template-columns: repeat(4,1fr);
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    .alert-sum-card {
+      background: var(--clr-surface);
+      border: 1px solid var(--clr-border);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      display: flex; gap: 14px; align-items: center;
+    }
+    .alert-sum-card .icon-wrap {
+      width: 44px; height: 44px; border-radius: var(--radius-sm);
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .alert-sum-card .icon-wrap svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    .alert-sum-card .count {
+      font-family: var(--font-display);
+      font-size: 1.6rem;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -.03em;
+    }
+    .alert-sum-card .label {
+      font-size: .72rem;
+      color: var(--clr-text-muted);
+      margin-top: 3px;
+    }
+
+    /* ============================================================
+       RESPONSIVE
+    ============================================================ */
+    @media (max-width: 1100px) {
+      .home-stats-grid    { grid-template-columns: repeat(2,1fr); }
+      .sensor-cards-grid  { grid-template-columns: repeat(2,1fr); }
+      .home-two-col       { grid-template-columns: 1fr; }
+      .manual-controls-grid { grid-template-columns: repeat(2,1fr); }
+    }
+    @media (max-width: 860px) {
+      :root { --sidebar-w: 0px; }
+      .sidebar {
+        transform: translateX(-240px);
+        width: 240px;
+      }
+      .sidebar.open {
+        transform: translateX(0);
+        box-shadow: var(--shadow-lg);
+      }
+      .main-wrapper { margin-left: 0; }
+      .hamburger { display: flex; flex-direction: column; }
+      .charts-grid { grid-template-columns: 1fr; }
+      .alert-logs-grid { grid-template-columns: 1fr; }
+      .settings-grid { grid-template-columns: 1fr; }
+      .alerts-summary-bar { grid-template-columns: repeat(2,1fr); }
+    }
+    @media (max-width: 580px) {
+      .home-stats-grid    { grid-template-columns: 1fr 1fr; }
+      .sensor-cards-grid  { grid-template-columns: 1fr; }
+      .manual-controls-grid { grid-template-columns: 1fr; }
+      .home-hero-text h1  { font-size: 1.6rem; }
+      .live-temp-value    { font-size: 2.6rem; }
+      .page { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ========================================================
+     SIDEBAR
+======================================================== -->
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">
+      <svg viewBox="0 0 24 24"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26A4.5 4.5 0 1 0 14 14.76Z"/></svg>
+    </div>
+    <span class="logo-text">Thermo<span>Sense</span></span>
+  </div>
+
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Navigation</div>
+
+    <div class="nav-item active" data-page="home" onclick="navigateTo('home', this)">
+      <svg viewBox="0 0 24 24"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+      Home
+    </div>
+
+    <div class="nav-item" data-page="dashboard" onclick="navigateTo('dashboard', this)">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+      Performance Analysis
+    </div>
+
+    <div class="nav-item" data-page="alerts" onclick="navigateTo('alerts', this)">
+      <svg viewBox="0 0 24 24"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      Alert Logs
+      <span id="alertBadge" style="margin-left:auto;background:var(--clr-red);color:#fff;font-size:.65rem;font-weight:700;padding:2px 6px;border-radius:10px;">4</span>
+    </div>
+
+    <div class="nav-item" data-page="settings" onclick="navigateTo('settings', this)">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Device Settings
+    </div>
+
+    <div class="nav-item" data-page="manual" onclick="navigateTo('manual', this)">
+      <svg viewBox="0 0 24 24"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+      Manual Control
+    </div>
+  </nav>
+
+  <div class="sidebar-footer">
+    <div class="device-pill">
+      <div class="pulse-dot"></div>
+      <span>Sensor Node A1 — Online</span>
+    </div>
+  </div>
+</aside>
+
+<!-- ========================================================
+     MAIN WRAPPER
+======================================================== -->
+<div class="main-wrapper">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="hamburger" id="hamburgerBtn" onclick="toggleSidebar()">
+        <span></span><span></span><span></span>
+      </button>
+      <div>
+        <div class="page-title" id="pageTitle">Home</div>
+        <div class="page-subtitle" id="pageSubtitle">Real-Time Temperature Monitoring</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="bt-status-badge" id="btStatusBadge">
+        <!-- Bluetooth SVG -->
+        <svg viewBox="0 0 24 24" style="width:14px;height:14px;fill:currentColor"><path d="M6.5 6.5l11 11L12 24V0l5.5 5.5-11 11"/></svg>
+        <span id="btStatusText">BT Override: Active</span>
+      </div>
+      <button id="btToggleBtn" onclick="toggleBluetooth()">Deactivate BT</button>
+      <div class="avatar">TS</div>
+    </div>
+  </header>
+
+  <!-- ======================================================
+       PAGE: HOME
+  ====================================================== -->
+  <section class="page active" id="page-home">
+
+    <!-- Hero Banner -->
+    <div class="home-hero">
+      <div class="home-hero-bg"></div>
+      <div class="home-hero-overlay"></div>
+      <div class="home-hero-content">
+        <div class="home-hero-text">
+          <h1>Real Time<br /><span>Temperature</span> Monitoring</h1>
+          <p>Live sensor data from your connected hardware node. Monitoring ambient and system temperature with intelligent alert thresholds.</p>
+        </div>
+        <div class="live-temp-widget">
+          <div class="live-temp-label">Live Reading</div>
+          <div class="live-temp-value" id="heroTemp">27.4<sup>°C</sup></div>
+          <div class="live-temp-status normal" id="heroStatus">● Normal</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Quick Stats -->
+    <div class="home-stats-grid">
+      <div class="stat-card">
+        <div class="stat-card-top">
+          <div class="stat-icon" style="background:var(--clr-blue-lt)">
+            <svg viewBox="0 0 24 24" style="stroke:var(--clr-blue)"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26A4.5 4.5 0 1 0 14 14.76Z"/></svg>
+          </div>
+          <span class="stat-badge" style="background:var(--clr-green-lt);color:var(--clr-green)">LIVE</span>
+        </div>
+        <div class="stat-value" id="statCurrentTemp">27.4<sup>°C</sup></div>
+        <div class="stat-label">Current Temperature</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-card-top">
+          <div class="stat-icon" style="background:var(--clr-green-lt)">
+            <svg viewBox="0 0 24 24" style="stroke:var(--clr-green)"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <span class="stat-badge" style="background:var(--clr-blue-lt);color:var(--clr-blue)">AVG</span>
+        </div>
+        <div class="stat-value">26.1<sup>°C</sup></div>
+        <div class="stat-label">24h Average</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-card-top">
+          <div class="stat-icon" style="background:var(--clr-orange-lt)">
+            <svg viewBox="0 0 24 24" style="stroke:var(--clr-orange)"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </div>
+          <span class="stat-badge" style="background:var(--clr-orange-lt);color:var(--clr-orange)">TODAY</span>
+        </div>
+        <div class="stat-value" id="statAlertCount">4</div>
+        <div class="stat-label">Active Alerts</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-card-top">
+          <div class="stat-icon" style="background:var(--clr-purple-lt)">
+            <svg viewBox="0 0 24 24" style="stroke:var(--clr-purple)"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          </div>
+          <span class="stat-badge" style="background:var(--clr-surface-2);color:var(--clr-text-muted)">TOTAL</span>
+        </div>
+        <div class="stat-value" id="statTotalReadings">1,482</div>
+        <div class="stat-label">Total Readings</div>
+      </div>
+    </div>
+
+    <!-- Two Column: Mini Chart + Recent Alerts -->
+    <div class="home-two-col">
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <div class="section-title">Temperature Trend — Last 12h</div>
+            <div class="section-subtitle">Live chart updates every 5 seconds</div>
+          </div>
+          <button class="section-action" onclick="navigateTo('dashboard', document.querySelector('[data-page=dashboard]'))">Performance Analysis →</button>
+        </div>
+        <div class="chart-wrapper" style="height:200px">
+          <canvas id="homeTrendChart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="section-header">
+          <div>
+            <div class="section-title">Recent Alerts</div>
+            <div class="section-subtitle">Last 24 hours</div>
+          </div>
+          <button class="section-action" onclick="navigateTo('alerts', document.querySelector('[data-page=alerts]'))">View All →</button>
+        </div>
+
+        <div class="log-entry">
+          <div class="log-entry-dot" style="background:var(--clr-red)"></div>
+          <div class="log-entry-text">Temperature exceeded 35°C threshold — High Alert triggered.</div>
+          <div class="log-entry-time">09:41 AM</div>
+        </div>
+        <div class="log-entry">
+          <div class="log-entry-dot" style="background:var(--clr-orange)"></div>
+          <div class="log-entry-text">Uneven change: +4.2°C spike detected within 30s window.</div>
+          <div class="log-entry-time">08:17 AM</div>
+        </div>
+        <div class="log-entry">
+          <div class="log-entry-dot" style="background:var(--clr-blue)"></div>
+          <div class="log-entry-text">Sensor reading dipped to 14.1°C — Low Temperature boundary hit.</div>
+          <div class="log-entry-time">03:55 AM</div>
+        </div>
+        <div class="log-entry">
+          <div class="log-entry-dot" style="background:var(--clr-purple)"></div>
+          <div class="log-entry-text">Hardware watchdog: No response from Node A1 for 2 min.</div>
+          <div class="log-entry-time">02:10 AM</div>
+        </div>
+        <div class="log-entry">
+          <div class="log-entry-dot" style="background:var(--clr-green)"></div>
+          <div class="log-entry-text">System restored to Normal range after manual override.</div>
+          <div class="log-entry-time">01:58 AM</div>
+        </div>
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ======================================================
+       PAGE: DASHBOARD
+  ====================================================== -->
+  <section class="page dashboard-page" id="page-dashboard">
+
+    <!-- 2.1 Sensor Readings -->
+    <div class="section-block">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Sensor Readings</div>
+          <div class="section-subtitle">Live data · Last updated: <span id="lastUpdated">just now</span></div>
+        </div>
+        <span id="conditionBadgeDash" class="condition-badge condition-normal"><span class="dot"></span>Normal</span>
+      </div>
+      <div class="sensor-cards-grid">
+        <div class="sensor-card blue">
+          <div class="sensor-card-label">Current Reading</div>
+          <div class="sensor-card-value" id="dashCurrentTemp">27.4<sup>°C</sup></div>
+          <div class="sensor-card-sub">Sensor Node A1 · Channel 0</div>
+        </div>
+        <div class="sensor-card green">
+          <div class="sensor-card-label">Last Updated</div>
+          <div class="sensor-card-value" style="font-size:1.3rem;letter-spacing:-.01em" id="dashLastTime">14:32:07</div>
+          <div class="sensor-card-sub">Refresh interval: 5 seconds</div>
+        </div>
+        <div class="sensor-card orange">
+          <div class="sensor-card-label">Condition Status</div>
+          <div style="margin-top:4px" id="dashConditionStatus">
+            <span class="condition-badge condition-normal"><span class="dot"></span>Normal</span>
+          </div>
+          <div class="sensor-card-sub">Threshold: 16°C – 34°C</div>
+        </div>
+        <div class="sensor-card purple">
+          <div class="sensor-card-label">Total Readings</div>
+          <div class="sensor-card-value" id="dashTotalReadings">1,482</div>
+          <div class="sensor-card-sub">Session started 6h 14m ago</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2.2 Performance Analysis -->
+    <div class="section-block">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Dynamic Performance Analysis</div>
+          <div class="section-subtitle">Optimum vs Practical data · Gauge condition overview</div>
+        </div>
+      </div>
+      <div class="charts-grid">
+
+        <!-- Chart 1: Optimum vs Practical Line -->
+        <div class="chart-card wide">
+          <div class="chart-card-title">Optimum Values vs. Practical Values</div>
+          <div class="chart-card-sub">Comparing target range against actual sensor readings over time</div>
+          <div class="chart-wrapper" style="height:220px">
+            <canvas id="optVsPracChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Chart 2: Gauge -->
+        <div class="chart-card">
+          <div class="chart-card-title">Average Overall Condition</div>
+          <div class="chart-card-sub">Composite score based on current readings</div>
+          <div class="gauge-wrapper">
+            <div class="chart-wrapper" style="height:200px;width:260px">
+              <canvas id="gaugeChart"></canvas>
+            </div>
+            <div class="gauge-center-label" id="gaugeLabel">
+              72%
+              <span>Condition Score</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chart 3: Temperature vs Time -->
+        <div class="chart-card">
+          <div class="chart-card-title">Temperature vs. Time</div>
+          <div class="chart-card-sub">Rolling 30-minute window · 5s resolution</div>
+          <div class="chart-wrapper" style="height:200px">
+            <canvas id="tempVsTimeChart"></canvas>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- 2.3 Alert Logs -->
+    <div class="section-block">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Alert Logs</div>
+          <div class="section-subtitle">Categorized event log from all monitored conditions</div>
+        </div>
+        <button class="btn-secondary" style="font-size:.75rem;padding:7px 16px" onclick="clearAlerts()">Clear All</button>
+      </div>
+      <div class="alert-logs-grid">
+
+        <!-- High Temperature -->
+        <div class="alert-log-card">
+          <div class="alert-log-header">
+            <div class="alert-log-icon" style="background:var(--clr-red-lt)">
+              <svg viewBox="0 0 24 24" style="stroke:var(--clr-red)"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26A4.5 4.5 0 1 0 14 14.76Z"/></svg>
+            </div>
+            <div>
+              <div class="alert-log-title">High Temperature</div>
+              <div style="font-size:.7rem;color:var(--clr-text-muted)">Threshold: &gt; 34°C</div>
+            </div>
+            <span class="alert-log-count" style="background:var(--clr-red-lt);color:var(--clr-red)">2 events</span>
+          </div>
+          <div class="log-entry">
+            <div class="log-entry-dot" style="background:var(--clr-red)"></div>
+            <div class="log-entry-text">Peak reading: 36.7°C — Critical threshold exceeded.</div>
+            <div class="log-entry-time">09:41 AM</div>
+          </div>
+          <div class="log-entry">
+            <div class="log-entry-dot" style="background:var(--clr-orange)"></div>
+            <div class="log-entry-text">Elevated reading: 34.2°C — Warning level triggered.</div>
+            <div class="log-entry-time">Yesterday 11:22 PM</div>
+          </div>
+        </div>
+
+        <!-- Uneven Change -->
+        <div class="alert-log-card">
+          <div class="alert-log-header">
+            <div class="alert-log-icon" style="background:var(--clr-orange-lt)">
+              <svg viewBox="0 0 24 24" style="stroke:var(--clr-orange)"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            </div>
+            <div>
+              <div class="alert-log-title">Uneven Temperature Change</div>
+              <div style="font-size:.7rem;color:var(--clr-text-muted)">Spike: &gt;3°C / 30s window</div>
+            </div>
+            <span class="alert-log-count" style="background:var(--clr-orange-lt);color:var(--clr-orange)">3 events</span>
+          </div>
+          <div class="log-entry">
+            <div class="log-entry-dot" style="background:var(--clr-orange)"></div>
+            <div class="log-entry-text">Spike +4.2°C in 30s — Unstable heat source detected.</div>
+            <div class="log-entry-time">08:17 AM</div>
+          </div>
+          <div class="log-entry">
+            <div class="log-entry-dot" style="background:var(--clr-orange)"></div>
+            <div class="log-entry-text">Rapid drop −3.8°C in 25s — Cooling irregularity flagged.</div>
+            <div class="log-entry-time">06:03 AM</div>
+          </div>
+          <div class="log-entry">
+            <div class="log-entry-dot" style="background:var(--clr-yellow)"></div>
+            <div class="log-entry-text">Rate of change exceeded soft limit by 12% for 45s.</div>
+            <div class="log-entry-time">12:45 AM</div>
+          </div>
+        </div>
+
+        <!-- Too Chill -->
+        <div class="alert-log-card">
+          <div class="alert-log-header">
+            <div class="alert-log-icon" style="background:var(--clr-blue-lt)">
+              <svg viewBox="0 0 24 24" style="stroke:var(--clr-blue)"><line x1="12" y1="1" x2="12" y2="23"/><path d="m17 5-5-4-5 4"/><path d="m17 19-5 4-5-4"/><line x1="1" y1="9" x2="23" y2="9"/><path d="m5 6-4 3 4 3"/><path d="m19 6 4 3-4 3"/><line x1="1" y1="15" x2="23" y2="15"/><path d="m5 12-4 3 4 3"/><path d="m19 12 4 3-4 3"/></svg>
+            </div>
+            <div>
+              <div class="alert-log-title">Low Temperature</div>
+              <div style="font-size:.7rem;color:var(--clr-text-muted)">Threshold: &lt; 16°C</div>
+            </div>
+            <span class="alert-log-count" style="background:var(--clr-blue-lt);color:var(--clr-blue)">1 event</span>
+          </div>
+          <div class="log-entry">
+            <div class="log-entry-dot" style="background:var(--clr-blue)"></div>
+            <div class="log-entry-text">Reading dropped to 14.1°C — Below minimum safe threshold.</div>
+            <div class="log-entry-time">03:55 AM</div>
+          </div>
+        </div>
+
+        <!-- Hardware Issues -->
+        <div class="alert-log-card">
+          <div class="alert-log-header">
+            <div class="alert-log-icon" style="background:var(--clr-purple-lt)">
+              <svg viewBox="0 0 24 24" style="stroke:var(--clr-purple)"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
+            <div>
+              <div class="alert-log-title">Sudden Changes / HW Issues</div>
+              <div style="font-size:.7rem;color:var(--clr-text-muted)">Watchdog + error flags</div>
+            </div>
+            <span class="alert-log-count" style="background:var(--clr-purple-lt);color:var(--clr-purple)">1 event</span>
+          </div>
+          <div class="log-entry">
+            <div class="log-entry-dot" style="background:var(--clr-purple)"></div>
+            <div class="log-entry-text">No sensor response for 2 min — Watchdog triggered Node A1 restart.</div>
+            <div class="log-entry-time">02:10 AM</div>
+          </div>
+          <div class="log-entry">
+            <div class="log-entry-dot" style="background:var(--clr-green)"></div>
+            <div class="log-entry-text">Node A1 reconnected and resumed normal operation.</div>
+            <div class="log-entry-time">02:12 AM</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </section>
+
+  <!-- ======================================================
+       PAGE: ALERTS (Standalone Summary Page)
+  ====================================================== -->
+  <section class="page" id="page-alerts">
+    <div class="alerts-summary-bar">
+      <div class="alert-sum-card">
+        <div class="icon-wrap" style="background:var(--clr-red-lt)">
+          <svg viewBox="0 0 24 24" style="stroke:var(--clr-red)"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26A4.5 4.5 0 1 0 14 14.76Z"/></svg>
+        </div>
+        <div>
+          <div class="count" style="color:var(--clr-red)">2</div>
+          <div class="label">High Temperature</div>
+        </div>
+      </div>
+      <div class="alert-sum-card">
+        <div class="icon-wrap" style="background:var(--clr-orange-lt)">
+          <svg viewBox="0 0 24 24" style="stroke:var(--clr-orange)"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+        </div>
+        <div>
+          <div class="count" style="color:var(--clr-orange)">3</div>
+          <div class="label">Uneven Changes</div>
+        </div>
+      </div>
+      <div class="alert-sum-card">
+        <div class="icon-wrap" style="background:var(--clr-blue-lt)">
+          <svg viewBox="0 0 24 24" style="stroke:var(--clr-blue)"><path d="M12 2a5 5 0 0 0-5 5v3H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-2V7a5 5 0 0 0-5-5z"/></svg>
+        </div>
+        <div>
+          <div class="count" style="color:var(--clr-blue)">1</div>
+          <div class="label">Low Temperature</div>
+        </div>
+      </div>
+      <div class="alert-sum-card">
+        <div class="icon-wrap" style="background:var(--clr-purple-lt)">
+          <svg viewBox="0 0 24 24" style="stroke:var(--clr-purple)"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+        </div>
+        <div>
+          <div class="count" style="color:var(--clr-purple)">1</div>
+          <div class="label">HW / Sudden</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Full log table -->
+    <div class="card">
+      <div class="section-header">
+        <div>
+          <div class="section-title">Complete Alert Log</div>
+          <div class="section-subtitle">All events recorded in current monitoring session</div>
+        </div>
+        <button class="btn-secondary" style="font-size:.75rem;padding:7px 16px">Export CSV</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:.82rem">
+          <thead>
+            <tr style="border-bottom:2px solid var(--clr-border)">
+              <th style="text-align:left;padding:10px 14px;font-weight:700;color:var(--clr-text-muted);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase">Timestamp</th>
+              <th style="text-align:left;padding:10px 14px;font-weight:700;color:var(--clr-text-muted);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase">Category</th>
+              <th style="text-align:left;padding:10px 14px;font-weight:700;color:var(--clr-text-muted);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase">Description</th>
+              <th style="text-align:left;padding:10px 14px;font-weight:700;color:var(--clr-text-muted);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase">Value</th>
+              <th style="text-align:left;padding:10px 14px;font-weight:700;color:var(--clr-text-muted);font-size:.68rem;letter-spacing:.06em;text-transform:uppercase">Severity</th>
+            </tr>
+          </thead>
+          <tbody id="alertTableBody">
+            <!-- Rows injected by JS -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       PAGE: SETTINGS (2.4 Device Settings)
+  ====================================================== -->
+  <section class="page" id="page-settings">
+    <div class="settings-grid">
+
+      <!-- Thresholds Card -->
+      <div class="card">
+        <div class="section-title" style="margin-bottom:4px">Temperature Thresholds</div>
+        <div class="section-subtitle" style="margin-bottom:18px">Define operating boundaries for alert triggers</div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">High Temperature Limit</div>
+            <div class="setting-desc">Alert fires above this value</div>
+          </div>
+          <div class="range-wrapper">
+            <input type="range" min="25" max="60" value="34" id="maxTempRange" oninput="document.getElementById('maxTempVal').textContent=this.value+'°C'">
+            <div class="range-value" id="maxTempVal">34°C</div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Low Temperature Limit</div>
+            <div class="setting-desc">Alert fires below this value</div>
+          </div>
+          <div class="range-wrapper">
+            <input type="range" min="0" max="25" value="16" id="minTempRange" oninput="document.getElementById('minTempVal').textContent=this.value+'°C'">
+            <div class="range-value" id="minTempVal">16°C</div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Spike Detection Rate</div>
+            <div class="setting-desc">°C change per 30s window to trigger uneven alert</div>
+          </div>
+          <div class="range-wrapper">
+            <input type="range" min="1" max="10" value="3" id="spikeRange" oninput="document.getElementById('spikeVal').textContent=this.value+'°C'">
+            <div class="range-value" id="spikeVal">3°C</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Notification Card -->
+      <div class="card">
+        <div class="section-title" style="margin-bottom:4px">Notification & Polling</div>
+        <div class="section-subtitle" style="margin-bottom:18px">Manage data fetch intervals and alert channels</div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Live Polling Interval</div>
+            <div class="setting-desc">How often the sensor is queried</div>
+          </div>
+          <div class="range-wrapper">
+            <input type="range" min="1" max="30" value="5" id="pollRange" oninput="document.getElementById('pollVal').textContent=this.value+'s'">
+            <div class="range-value" id="pollVal">5s</div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Email Alerts</div>
+            <div class="setting-desc">Send email on critical threshold breach</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" checked id="emailToggle">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Sound Alarm</div>
+            <div class="setting-desc">Play audible alarm on device</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="soundToggle">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Sensor Configuration -->
+      <div class="card">
+        <div class="section-title" style="margin-bottom:4px">Sensor Configuration</div>
+        <div class="section-subtitle" style="margin-bottom:18px">Hardware node settings and calibration</div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Auto-Calibration</div>
+            <div class="setting-desc">Self-calibrate on boot and every 24h</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" checked id="calibToggle">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Bluetooth Auto-Connect</div>
+            <div class="setting-desc">Reconnect BT controller on startup</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" checked id="btAutoToggle">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Temperature Unit</div>
+            <div class="setting-desc">Display unit across the dashboard</div>
+          </div>
+          <select style="padding:7px 12px;border:1px solid var(--clr-border);border-radius:var(--radius-sm);font-family:var(--font-body);font-size:.82rem;background:var(--clr-surface);color:var(--clr-text-primary)">
+            <option>Celsius (°C)</option>
+            <option>Fahrenheit (°F)</option>
+            <option>Kelvin (K)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Data & Cloud -->
+      <div class="card">
+        <div class="section-title" style="margin-bottom:4px">Data & Cloud Sync</div>
+        <div class="section-subtitle" style="margin-bottom:18px">Cloud database connection and export settings</div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Cloud Sync</div>
+            <div class="setting-desc">Push readings to Firebase / AWS</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" checked id="cloudToggle">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Sync Interval</div>
+            <div class="setting-desc">How often data is pushed to cloud</div>
+          </div>
+          <div class="range-wrapper">
+            <input type="range" min="10" max="300" value="60" id="syncRange" oninput="document.getElementById('syncVal').textContent=this.value+'s'">
+            <div class="range-value" id="syncVal">60s</div>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div>
+            <div class="setting-label">Log Retention</div>
+            <div class="setting-desc">Keep logs for N days</div>
+          </div>
+          <div class="range-wrapper">
+            <input type="range" min="1" max="90" value="30" id="retentionRange" oninput="document.getElementById('retentionVal').textContent=this.value+'d'">
+            <div class="range-value" id="retentionVal">30d</div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div style="display:flex;gap:12px;margin-top:20px">
+      <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
+      <button class="btn-secondary" onclick="resetSettings()">Reset to Defaults</button>
+    </div>
+  </section>
+
+  <!-- ======================================================
+       PAGE: MANUAL CONTROL (2.5)
+  ====================================================== -->
+  <section class="page" id="page-manual">
+
+    <!-- Hero Status Bar -->
+    <div class="manual-hero">
+      <div class="manual-hero-left">
+        <h2>Manual Override Control</h2>
+        <p>Real-time status panel for Bluetooth-driven manual overwrite mode. All actions logged automatically.</p>
+      </div>
+      <div class="bt-active-badge" id="manualBtBadge">
+        <div class="pulse-dot"></div>
+        Bluetooth Override: ACTIVE
+      </div>
+    </div>
+
+    <!-- Control Cards -->
+    <div class="manual-controls-grid">
+      <div class="manual-ctrl-card">
+        <div class="ctrl-icon" style="background:var(--clr-blue-lt)">
+          <svg viewBox="0 0 24 24" style="stroke:var(--clr-blue)"><path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26A4.5 4.5 0 1 0 14 14.76Z"/></svg>
+        </div>
+        <div class="ctrl-title">Target Setpoint</div>
+        <div class="ctrl-value" id="manualSetpoint">25°C — Set via BT Controller</div>
+        <div style="margin-top:12px;display:flex;gap:8px;justify-content:center">
+          <button class="btn-secondary" style="padding:6px 14px;font-size:.75rem" onclick="changeSetpoint(-1)">− 1°C</button>
+          <button class="btn-primary"   style="padding:6px 14px;font-size:.75rem" onclick="changeSetpoint(+1)">+ 1°C</button>
+        </div>
+      </div>
+
+      <div class="manual-ctrl-card">
+        <div class="ctrl-icon" style="background:var(--clr-green-lt)">
+          <svg viewBox="0 0 24 24" style="stroke:var(--clr-green)"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>
+        </div>
+        <div class="ctrl-title">BT Connection</div>
+        <div class="ctrl-value" id="manualBtConnStatus">Device: TS-Controller-01 · RSSI: -48 dBm</div>
+        <div style="margin-top:12px">
+          <button class="btn-secondary" style="padding:6px 14px;font-size:.75rem;width:100%" onclick="toggleBluetooth()">Disconnect</button>
+        </div>
+      </div>
+
+      <div class="manual-ctrl-card">
+        <div class="ctrl-icon" style="background:var(--clr-orange-lt)">
+          <svg viewBox="0 0 24 24" style="stroke:var(--clr-orange)"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+        </div>
+        <div class="ctrl-title">Override Mode</div>
+        <div class="ctrl-value" id="manualOverrideMode">Heating Mode — Step: +2°C</div>
+        <div style="margin-top:12px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+          <button class="btn-secondary" style="padding:5px 12px;font-size:.72rem" onclick="setMode('Heat')">Heat</button>
+          <button class="btn-secondary" style="padding:5px 12px;font-size:.72rem" onclick="setMode('Cool')">Cool</button>
+          <button class="btn-secondary" style="padding:5px 12px;font-size:.72rem" onclick="setMode('Auto')">Auto</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Activity Feed -->
+    <div class="activity-feed">
+      <div class="section-header" style="margin-bottom:14px">
+        <div>
+          <div class="section-title">Live Activity Feed</div>
+          <div class="section-subtitle">Bluetooth instruction log · Auto-updating</div>
+        </div>
+        <span style="font-size:.7rem;color:var(--clr-text-muted)">Session: <strong style="color:var(--clr-text-primary)">BT-Override-2024-06</strong></span>
+      </div>
+      <div id="activityFeed">
+        <!-- Entries injected by JS -->
+      </div>
+    </div>
+
+  </section>
+
+</div><!-- /main-wrapper -->
+
+<!-- ============================================================
+     JAVASCRIPT
+============================================================ -->
+<script>
+/* ============================================================
+   STATE
+============================================================ */
+let bluetoothActive = true;
+let currentTemp = 27.4;
+let totalReadings = 1482;
+let manualSetpointVal = 25;
+let overrideMode = 'Heat';
+
+const alertData = [
+  { ts: '2024-06-08 09:41:07', cat: 'High Temperature', desc: 'Peak reading 36.7°C — Critical threshold exceeded', val: '36.7°C', sev: 'critical' },
+  { ts: '2024-06-08 08:17:32', cat: 'Uneven Change',    desc: 'Spike +4.2°C detected in 30s window',              val: '+4.2°C', sev: 'warning' },
+  { ts: '2024-06-08 06:03:11', cat: 'Uneven Change',    desc: 'Rapid drop −3.8°C in 25s — Cooling irregularity',  val: '−3.8°C', sev: 'warning' },
+  { ts: '2024-06-08 03:55:49', cat: 'Too Chill',        desc: 'Below minimum: 14.1°C',                            val: '14.1°C', sev: 'info'    },
+  { ts: '2024-06-08 02:12:00', cat: 'Hardware Issue',   desc: 'Node A1 watchdog restart triggered',               val: '—',      sev: 'critical' },
+  { ts: '2024-06-07 23:22:05', cat: 'High Temperature', desc: 'Elevated: 34.2°C warning level',                   val: '34.2°C', sev: 'warning' },
+  { ts: '2024-06-07 12:45:13', cat: 'Uneven Change',    desc: 'Rate exceeded soft limit by 12% for 45s',          val: '+12%',   sev: 'info'    },
+];
+
+const activityLog = [
+  { msg: 'BT Command received: SET_TARGET 25°C',          time: '14:32:05', status: 'ok'      },
+  { msg: 'Override mode switched to: Heating',            time: '14:31:50', status: 'ok'      },
+  { msg: 'BT Controller connected — RSSI: -48 dBm',       time: '14:30:12', status: 'ok'      },
+  { msg: 'Manual override session started',               time: '14:30:11', status: 'ok'      },
+  { msg: 'Previous session ended by auto-timeout',        time: '13:10:00', status: 'pending' },
+  { msg: 'BT Command failed: INVALID_CHECKSUM',           time: '12:58:44', status: 'err'     },
+  { msg: 'Setpoint adjustment: +1°C applied',             time: '11:45:31', status: 'ok'      },
+];
+
+/* ============================================================
+   NAVIGATION
+============================================================ */
+const pageTitles = {
+  home:      { title: 'Home',            sub: 'Real-Time Temperature Monitoring'     },
+  dashboard: { title: 'Performance Analysis', sub: 'Sensor Analysis & Performance Charts' },
+  alerts:    { title: 'Alert Logs',      sub: 'Categorized event history'            },
+  settings:  { title: 'Device Settings', sub: 'Hardware & notification configuration' },
+  manual:    { title: 'Manual Control',  sub: 'Bluetooth override & live activity'   },
+};
+
+function navigateTo(pageId, navEl) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('page-' + pageId).classList.add('active');
+  if (navEl) navEl.classList.add('active');
+  document.getElementById('pageTitle').textContent   = pageTitles[pageId].title;
+  document.getElementById('pageSubtitle').textContent = pageTitles[pageId].sub;
+  if (window.innerWidth <= 860) document.getElementById('sidebar').classList.remove('open');
+}
+
+function toggleSidebar() {
+  document.getElementById('sidebar').classList.toggle('open');
+}
+
+/* ============================================================
+   BLUETOOTH TOGGLE
+============================================================ */
+function toggleBluetooth() {
+  bluetoothActive = !bluetoothActive;
+  const badge  = document.getElementById('btStatusBadge');
+  const btn    = document.getElementById('btToggleBtn');
+  const manual = document.getElementById('manualBtBadge');
+
+  if (bluetoothActive) {
+    badge.classList.remove('inactive');
+    badge.querySelector('span').textContent = 'BT Override: Active';
+    btn.textContent = 'Deactivate BT';
+    manual.classList.remove('inactive');
+    manual.innerHTML = '<div class="pulse-dot"></div> Bluetooth Override: ACTIVE';
+    document.getElementById('manualBtConnStatus').textContent = 'Device: TS-Controller-01 · RSSI: -48 dBm';
+  } else {
+    badge.classList.add('inactive');
+    badge.querySelector('span').textContent = 'BT Override: Inactive';
+    btn.textContent = 'Activate BT';
+    manual.classList.add('inactive');
+    manual.innerHTML = '<div class="pulse-dot"></div> Bluetooth Override: INACTIVE';
+    document.getElementById('manualBtConnStatus').textContent = 'No device connected';
+  }
+}
+
+/* ============================================================
+   MANUAL CONTROL
+============================================================ */
+function changeSetpoint(delta) {
+  manualSetpointVal = Math.max(10, Math.min(50, manualSetpointVal + delta));
+  document.getElementById('manualSetpoint').textContent = manualSetpointVal + '°C — Set via BT Controller';
+  pushActivity('Setpoint adjusted to ' + manualSetpointVal + '°C via manual control', 'ok');
+}
+
+function setMode(mode) {
+  overrideMode = mode;
+  document.getElementById('manualOverrideMode').textContent = mode + ' Mode — Active';
+  pushActivity('Override mode changed to: ' + mode, 'ok');
+}
+
+function pushActivity(msg, status) {
+  const now = new Date();
+  const time = now.toTimeString().slice(0,8);
+  activityLog.unshift({ msg, time, status });
+  renderActivityFeed();
+}
+
+function renderActivityFeed() {
+  const icons = {
+    ok:      '<svg viewBox="0 0 24 24" style="stroke:var(--clr-green);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><polyline points="20 6 9 17 4 12"/></svg>',
+    pending: '<svg viewBox="0 0 24 24" style="stroke:var(--clr-yellow);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    err:     '<svg viewBox="0 0 24 24" style="stroke:var(--clr-red);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+  };
+  const bgColors = { ok: 'var(--clr-green-lt)', pending: 'var(--clr-yellow-lt)', err: 'var(--clr-red-lt)' };
+  const labels   = { ok: 'OK', pending: 'PENDING', err: 'ERROR' };
+  const txtColor = { ok: 'var(--clr-green)', pending: 'var(--clr-yellow)', err: 'var(--clr-red)' };
+
+  const feed = document.getElementById('activityFeed');
+  feed.innerHTML = activityLog.slice(0,8).map(a => `
+    <div class="activity-entry">
+      <div class="activity-icon" style="background:${bgColors[a.status]}">${icons[a.status]}</div>
+      <div class="activity-body">
+        <div class="activity-msg">${a.msg}</div>
+        <div class="activity-time">${a.time}</div>
+      </div>
+      <span class="activity-status" style="background:${bgColors[a.status]};color:${txtColor[a.status]}">${labels[a.status]}</span>
+    </div>
+  `).join('');
+}
+
+/* ============================================================
+   ALERT TABLE
+============================================================ */
+function renderAlertTable() {
+  const sevStyles = {
+    critical: { bg: 'var(--clr-red-lt)',    color: 'var(--clr-red)',    label: 'Critical' },
+    warning:  { bg: 'var(--clr-orange-lt)', color: 'var(--clr-orange)', label: 'Warning'  },
+    info:     { bg: 'var(--clr-blue-lt)',   color: 'var(--clr-blue)',   label: 'Info'     },
+  };
+  const tbody = document.getElementById('alertTableBody');
+  tbody.innerHTML = alertData.map(a => {
+    const s = sevStyles[a.sev];
+    return `
+    <tr style="border-bottom:1px solid var(--clr-surface-2)">
+      <td style="padding:11px 14px;color:var(--clr-text-muted);white-space:nowrap">${a.ts}</td>
+      <td style="padding:11px 14px;font-weight:600">${a.cat}</td>
+      <td style="padding:11px 14px;color:var(--clr-text-secondary)">${a.desc}</td>
+      <td style="padding:11px 14px;font-family:var(--font-display);font-weight:700">${a.val}</td>
+      <td style="padding:11px 14px">
+        <span style="background:${s.bg};color:${s.color};padding:3px 9px;border-radius:10px;font-size:.7rem;font-weight:700">${s.label}</span>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+/* ============================================================
+   SETTINGS ACTIONS
+============================================================ */
+function saveSettings() {
+  const btn = event.target;
+  btn.textContent = '✓ Saved!';
+  btn.style.background = 'var(--clr-green)';
+  setTimeout(() => { btn.textContent = 'Save Settings'; btn.style.background = ''; }, 2000);
+}
+function resetSettings() {
+  document.getElementById('maxTempRange').value = 34; document.getElementById('maxTempVal').textContent = '34°C';
+  document.getElementById('minTempRange').value = 16; document.getElementById('minTempVal').textContent = '16°C';
+  document.getElementById('spikeRange').value = 3;    document.getElementById('spikeVal').textContent = '3°C';
+  document.getElementById('pollRange').value = 5;     document.getElementById('pollVal').textContent = '5s';
+  document.getElementById('syncRange').value = 60;    document.getElementById('syncVal').textContent = '60s';
+  document.getElementById('retentionRange').value = 30; document.getElementById('retentionVal').textContent = '30d';
+}
+function clearAlerts() {
+  if (confirm('Clear all alert logs?')) {
+    document.querySelectorAll('.alert-log-card .log-entry').forEach(e => e.style.opacity = '.35');
+  }
+}
+
+/* ============================================================
+   LIVE DATA SIMULATION (replaces cloud fetch in production)
+============================================================ */
+function simulateSensorReading() {
+  // In production, this function calls the Flask/FastAPI backend
+  // which fetches from Firebase/AWS Cloud Database.
+  const delta = (Math.random() - 0.5) * 0.8;
+  currentTemp = Math.max(14, Math.min(38, currentTemp + delta));
+  currentTemp = Math.round(currentTemp * 10) / 10;
+  totalReadings++;
+
+  // Determine condition
+  let condition, condClass;
+  if (currentTemp > 34)      { condition = 'Too Hot';  condClass = 'condition-hot';   }
+  else if (currentTemp < 16) { condition = 'Too Chill'; condClass = 'condition-chill'; }
+  else                       { condition = 'Normal';   condClass = 'condition-normal'; }
+
+  const tempStr = currentTemp + '°C';
+  const now = new Date();
+  const timeStr = now.toTimeString().slice(0,8);
+
+  // Update Home
+  document.getElementById('heroTemp').innerHTML = currentTemp + '<sup>°C</sup>';
+  const heroS = document.getElementById('heroStatus');
+  heroS.className = 'live-temp-status ' + (condClass === 'condition-hot' ? 'hot' : condClass === 'condition-chill' ? 'chill' : 'normal');
+  heroS.textContent = '● ' + condition;
+
+  document.getElementById('statCurrentTemp').innerHTML = currentTemp + '<sup>°C</sup>';
+  document.getElementById('statTotalReadings').textContent = totalReadings.toLocaleString();
+
+  // Update Dashboard
+  document.getElementById('dashCurrentTemp').innerHTML = currentTemp + '<sup>°C</sup>';
+  document.getElementById('dashLastTime').textContent = timeStr;
+  document.getElementById('lastUpdated').textContent = timeStr;
+  document.getElementById('dashTotalReadings').textContent = totalReadings.toLocaleString();
+
+  const condEl = document.getElementById('dashConditionStatus');
+  condEl.innerHTML = `<span class="condition-badge ${condClass}"><span class="dot"></span>${condition}</span>`;
+  const condBadge = document.getElementById('conditionBadgeDash');
+  condBadge.className = 'condition-badge ' + condClass;
+  condBadge.innerHTML = `<span class="dot"></span>${condition}`;
+
+  // Push to live charts
+  pushToChart(tempVsTimeChartObj, timeStr, currentTemp);
+  pushToChart(homeTrendChartObj,  timeStr, currentTemp);
+
+  // Update gauge
+  const score = Math.round(((currentTemp - 14) / (38 - 14)) * 100);
+  const clampedScore = Math.max(0, Math.min(100, score));
+  updateGauge(clampedScore);
+}
+
+function pushToChart(chart, label, value) {
+  if (!chart) return;
+  chart.data.labels.push(label);
+  chart.data.datasets[0].data.push(value);
+  if (chart.data.labels.length > 20) {
+    chart.data.labels.shift();
+    chart.data.datasets[0].data.shift();
+  }
+  chart.update('none');
+}
+
+/* ============================================================
+   CHART.JS SETUP
+============================================================ */
+let homeTrendChartObj, optVsPracChartObj, gaugeChartObj, tempVsTimeChartObj;
+
+const chartDefaults = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: { legend: { display: false }, tooltip: { mode: 'index', intersect: false,
+    backgroundColor: '#0D1117', titleColor: '#fff', bodyColor: 'rgba(255,255,255,.7)',
+    borderColor: 'rgba(255,255,255,.1)', borderWidth: 1, padding: 10,
+    titleFont: { family: 'Syne', weight: '700' },
+    bodyFont: { family: 'DM Sans' }
+  }},
+  scales: {
+    x: { grid: { color: 'rgba(0,0,0,.04)' }, ticks: { color: '#9AA3B2', font: { family: 'DM Sans', size: 11 }, maxRotation: 0 } },
+    y: { grid: { color: 'rgba(0,0,0,.06)' }, ticks: { color: '#9AA3B2', font: { family: 'DM Sans', size: 11 } } }
+  }
+};
+
+function buildTimeLabels(count, stepSeconds) {
+  const labels = [];
+  const now = new Date();
+  for (let i = count - 1; i >= 0; i--) {
+    const t = new Date(now - i * stepSeconds * 1000);
+    labels.push(t.toTimeString().slice(0,8));
+  }
+  return labels;
+}
+
+function buildTempData(count, base, noise) {
+  return Array.from({length: count}, () => +(base + (Math.random() - 0.5) * noise).toFixed(1));
+}
+
+function initCharts() {
+  const labels12h = buildTimeLabels(20, 2160); // ~12h span
+  const tempData  = buildTempData(20, 26.5, 6);
+
+  // HOME TREND
+  homeTrendChartObj = new Chart(document.getElementById('homeTrendChart'), {
+    type: 'line',
+    data: {
+      labels: buildTimeLabels(20, 2160),
+      datasets: [{
+        data: buildTempData(20, 26.5, 5),
+        borderColor: '#2563EB',
+        backgroundColor: 'rgba(37,99,235,.08)',
+        fill: true,
+        tension: 0.4,
+        pointRadius: 0,
+        borderWidth: 2,
+      }]
+    },
+    options: { ...chartDefaults }
+  });
+
+  // OPT VS PRACTICAL
+  const optData  = Array(20).fill(25);
+  const pracData = buildTempData(20, 26, 8);
+  optVsPracChartObj = new Chart(document.getElementById('optVsPracChart'), {
+    type: 'line',
+    data: {
+      labels: buildTimeLabels(20, 2160),
+      datasets: [
+        {
+          label: 'Optimum',
+          data: optData,
+          borderColor: '#10B981',
+          backgroundColor: 'rgba(16,185,129,.07)',
+          fill: true, tension: 0, pointRadius: 0, borderWidth: 2.5,
+          borderDash: [6, 4],
+        },
+        {
+          label: 'Practical',
+          data: pracData,
+          borderColor: '#2563EB',
+          backgroundColor: 'rgba(37,99,235,.06)',
+          fill: true, tension: 0.4, pointRadius: 0, borderWidth: 2,
+        }
+      ]
+    },
+    options: {
+      ...chartDefaults,
+      plugins: {
+        ...chartDefaults.plugins,
+        legend: { display: true, labels: { color: '#5A6275', font: { family: 'DM Sans', size: 12 }, boxWidth: 14, usePointStyle: true } }
+      }
+    }
+  });
+
+  // GAUGE (doughnut)
+  gaugeChartObj = new Chart(document.getElementById('gaugeChart'), {
+    type: 'doughnut',
+    data: {
+      datasets: [{
+        data: [72, 28],
+        backgroundColor: ['#2563EB', '#EFF2F7'],
+        borderWidth: 0,
+        circumference: 240,
+        rotation: -120,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '76%',
+      plugins: { legend: { display: false }, tooltip: { enabled: false } }
+    }
+  });
+
+  // TEMP VS TIME
+  const shortLabels = buildTimeLabels(20, 90);
+  const shortData   = buildTempData(20, 27, 5);
+  tempVsTimeChartObj = new Chart(document.getElementById('tempVsTimeChart'), {
+    type: 'line',
+    data: {
+      labels: shortLabels,
+      datasets: [{
+        label: 'Temperature',
+        data: shortData,
+        borderColor: '#F97316',
+        backgroundColor: 'rgba(249,115,22,.08)',
+        fill: true, tension: 0.4,
+        pointRadius: 3, pointBackgroundColor: '#F97316',
+        borderWidth: 2,
+      }]
+    },
+    options: { ...chartDefaults }
+  });
+}
+
+function updateGauge(score) {
+  if (!gaugeChartObj) return;
+  let color = '#2563EB';
+  if (score > 80) color = '#EF4444';
+  else if (score > 65) color = '#F97316';
+  else if (score < 30) color = '#3B82F6';
+  else color = '#10B981';
+  gaugeChartObj.data.datasets[0].data = [score, 100 - score];
+  gaugeChartObj.data.datasets[0].backgroundColor = [color, '#EFF2F7'];
+  gaugeChartObj.update('none');
+  document.getElementById('gaugeLabel').innerHTML = score + '%<span>Condition Score</span>';
+}
+
+/* ============================================================
+   INIT
+============================================================ */
+document.addEventListener('DOMContentLoaded', () => {
+  initCharts();
+  renderAlertTable();
+  renderActivityFeed();
+  // Start live simulation tick
+  setInterval(simulateSensorReading, 5000);
+});
+</script>
+</body>
+</html>

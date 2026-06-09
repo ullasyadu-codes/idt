@@ -1,0 +1,33 @@
+#include <SoftwareSerial.h>
+
+// HC-05 connections
+// HC-05 TX -> Arduino Pin 10
+// HC-05 RX -> Arduino Pin 11
+
+SoftwareSerial BT(10, 11);
+
+const int LM35 = A0;
+
+void setup() {
+  Serial.begin(9600);
+  BT.begin(9600);
+}
+
+void loop() {
+
+  int sensorValue = analogRead(LM35);
+
+  // Convert ADC value to voltage
+  float voltage = sensorValue * (5.0 / 1023.0);
+
+  // LM35 gives 10mV per degree Celsius
+  float temperature = voltage * 100.0;
+
+  // Send through Bluetooth
+  BT.println(temperature);
+
+  // Send to Serial Monitor for testing
+  Serial.println(temperature);
+
+  delay(2000);
+}
